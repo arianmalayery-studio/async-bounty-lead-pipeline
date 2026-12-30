@@ -17,7 +17,7 @@ async def fetch_with_retries(
     base_delay: float = 0.5,
     client: httpx.AsyncClient | None = None,
 ) -> dict[str, Any]:
-    """Fetch JSON asynchronously with HTTP 429 Retry-After and 5xx backoff."""
+    """Fetch JSON, honoring 429 Retry-After and backing off on 5xx."""
     request_headers = {"Accept": "application/vnd.github+json"}
     if headers:
         request_headers.update(headers)
@@ -28,7 +28,9 @@ async def fetch_with_retries(
     try:
         for attempt in range(max_retries + 1):
             try:
-                response = await active_client.get(url, headers=request_headers)
+                response = await active_client.get(
+                    url, headers=request_headers
+                )
 
                 if response.status_code == 429:
                     if attempt == max_retries:

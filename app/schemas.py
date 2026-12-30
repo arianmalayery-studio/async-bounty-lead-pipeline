@@ -38,7 +38,11 @@ def extract_dollar_amount(title: str) -> float:
 
 
 def compute_fingerprint(source: str, title: str, url: str) -> str:
-    canonical = f"{source.lower()}|{' '.join(title.lower().split())}|{url.strip().lower()}"
+    canonical = (
+        f"{source.lower()}|"
+        f"{' '.join(title.lower().split())}|"
+        f"{url.strip().lower()}"
+    )
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:32]
 
 

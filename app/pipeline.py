@@ -1,5 +1,6 @@
 # Deduplication Engine, Storage & JSON/CSV Export
 
+
 import csv
 import json
 from pathlib import Path
@@ -14,7 +15,10 @@ from app.schemas import (
 
 
 class LeadPipelineStore:
-    """Idempotent persistence layer backed by SQLite (drop-in portable for Postgres)."""
+    """Idempotent persistence layer backed by SQLite.
+
+    Drop-in portable for Postgres.
+    """
 
     def __init__(self, db_path: str = "pipeline_data.db") -> None:
         self.db_path = db_path
@@ -27,8 +31,7 @@ class LeadPipelineStore:
 
     def _init_schema(self) -> None:
         with self._connect() as conn:
-            conn.execute(
-                """
+            conn.execute("""
                 CREATE TABLE IF NOT EXISTS leads (
                     fingerprint TEXT PRIMARY KEY,
                     external_id TEXT UNIQUE NOT NULL,
@@ -40,11 +43,13 @@ class LeadPipelineStore:
                     url TEXT NOT NULL,
                     published_at TEXT NOT NULL
                 )
-                """
-            )
+                """)
 
     def upsert_many(self, records: list[NormalizedLead]) -> tuple[int, int]:
-        """Insert unique leads and skip duplicates via fingerprint & external_id."""
+        """Insert unique leads and skip duplicates.
+
+        Duplicates are matched by fingerprint and external_id.
+        """
         inserted = 0
         duplicates = 0
 
@@ -54,7 +59,8 @@ class LeadPipelineStore:
                     """
                     INSERT OR IGNORE INTO leads (
                         fingerprint, external_id, source, title,
-                        estimated_value_usd, tags_json, author, url, published_at
+                        estimated_value_usd, tags_json, author, url,
+                        published_at
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (

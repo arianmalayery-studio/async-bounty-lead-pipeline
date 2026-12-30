@@ -1,8 +1,10 @@
 # Pytest Suite Proving Deduplication & Retries
 
+from fastapi.testclient import TestClient
 import httpx
 import pytest
 
+from app.main import app
 from app.pipeline import LeadPipelineStore, run_ingestion_batch
 from app.scraper import fetch_with_retries
 
@@ -16,7 +18,6 @@ SAMPLE_PAYLOAD = [
         "labels": [{"name": "bounty"}, {"name": "Python"}],
         "created_at": "2026-12-20T10:00:00Z",
     },
-    # Exact duplicate external ID
     {
         "id": 1001,
         "html_url": "https://github.com/example/repo/issues/1",
@@ -25,7 +26,6 @@ SAMPLE_PAYLOAD = [
         "labels": [{"name": "bounty"}],
         "created_at": "2026-12-20T10:00:00Z",
     },
-    # Cross-posted duplicate (different issue ID, identical canonical title + URL)
     {
         "id": 1002,
         "html_url": "https://github.com/example/repo/issues/1",
@@ -58,7 +58,6 @@ def test_deduplication_and_export(tmp_path) -> None:
     assert records[0].estimated_value_usd == 250.0
     assert records[0].tags == ["bounty", "python"]
 
-    # Re-running the same batch must insert 0 new records
     second_run = run_ingestion_batch(
         raw_items=SAMPLE_PAYLOAD,
         store=store,
@@ -89,3 +88,31 @@ async def test_rate_limit_retry_recovery() -> None:
 
     assert attempts["count"] == 2
     assert data["items"][0]["id"] == 7
+
+
+@pytest.mark.parametrize(
+    "malicious_url",
+    [
+        "https://evil.example.com/steal-token",
+        "http://api.github.com/search/issues",
+        "https://api.github.com.evil.com/search/issues",
+    ],
+)
+def test_ingest_rejects_non_github_urls(
+    monkeypatch: pytest.MonkeyPatch,
+    malicious_url: str,
+) -> None:
+    monkeypatch.setenv("GITHUB_TOKEN", "ghp_test_secret_token")
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/ingest",
+            params={"target_url": malicious_url},
+        )
+
+    assert response.status_code == 400
+    assert (
+        response.json()["detail"] == (
+            "target_url must be https://api.github.com/search/issues"
+        )
+    )
